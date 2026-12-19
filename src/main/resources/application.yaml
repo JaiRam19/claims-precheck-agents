@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: spring-ai-graph-demo
+
+  datasource:
+    url: jdbc:postgresql://localhost:5433/claims_db
+    username: claims
+    password: claims
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+  ai:
+    openai:
+      apikey: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: gpt-5.4-mini
+      embedding:
+        options:
+          model: text-embedding-3-small  # produces 1536-dimension vectors
+    vectorstore:
+      pgvector:
+        initialize-schema: true # table and the vector extension on startup
+        index-type: HNSW # HNSW = fast approximate nearest-neighbour index
+        distance-type: COSINE_DISTANCE # measures similarity by the direction (meaning) of vectors, not their length
+        dimensions: 1536 # must match the model. If they differ, inserts fail.
+
+app:
+  ingestion:
+    enabled: false
