@@ -404,8 +404,8 @@ Note: file 03 has 143 near-identical per-code entries, so its repeated sentences
 - [x] **4.1** Intake Validator (plain code, no LLM): required ids, service date (not in the future, within 180 days), valid ICD-10 and CPT codes (checked against the code tables), units > 0, billed amount >= 0. Unit test: `IntakeValidatorAgentTest`.
 - [x] **4.2** Eligibility Agent (plain code, no LLM): member exists, policy exists and belongs to the member, policy active on the date of service. Unit test: `EligibilityAgentTest` (mocked repositories).
 - [x] **4.3** Coding Agent (first LLM agent): `ChatClient` with a system prompt, CPT and ICD-10 descriptions from the DB, structured answer (`CodingResult`), WARN with 30 risk points on a mismatch, WARN if the LLM call fails. Model `gpt-5.4-mini` (`gpt-5-mini` was shut down). Live test: `CodingAgentLiveTest`.
-- [ ] **4.4** Policy Agent (RAG).
-- [ ] **4.5** Fraud Agent (reads provider history).
+- [x] **4.4** Policy Agent (RAG): per claim line, searches the policy documents (`PolicySearchService`, 6 chunks), the LLM answers excluded / prior authorization required with `[file, page]` sources. Excluded gives FAIL, prior authorization gives WARN (30 points), a failed review gives WARN. Live test: `PolicyAgentLiveTest`.
+- [x] **4.5** Fraud Agent (plain code, no LLM): duplicate (same member, provider, date) gives FAIL; billed above 200% of standard 20 points; provider denial rate above 25% 20 or above 40% 35; provider average billed above 200% of standard 20. Unit test: `FraudAgentTest`.
 - [ ] **4.6** Decision Agent (returns structured output: decision, risk score, reasons).
 - [x] **4.7** (started: `Finding` record in `agents`) Each agent returns a structured `Finding` object (agent name, status, reasons, risk points).
 
@@ -480,6 +480,8 @@ Record every change to the plan here (date, what changed, why).
 | 2026-12-19 | Step 3.2 completed (1,797 chunks stored) and 3.3 first run done: all 10 test questions returned a correct answer; added the results table | Retrieval check before building the agents |
 | 2026-12-19 | 4.2 done: `EligibilityAgent` with unit tests | Second agent, plain DB checks |
 | 2026-12-19 | 4.3 done: `CodingAgent` (LLM) and live test; chat model set to `gpt-5.4-mini` | `gpt-5-mini` returned 404 (shut down) |
+| 2026-12-19 | 4.4 done: `PolicyAgent` (RAG + LLM) and live test | Reasons carry the source file and page |
+| 2026-12-20 | 4.5 done: `FraudAgent` with unit tests | Points taken from the risk table in the fraud policy document |
 | 2026-12-19 | Phase 4 started: `Finding` record (agent, status, riskPoints, reasons) and the Intake Validator with all rules and unit tests | First agent, no LLM needed |
 | 2026-12-19 | 3.2d-2 decisions: one embedding per whole table (largest tables are about 4,000 tokens, below the 8,191 limit), pipe-table format with the header once, `cpt` / `icd10` metadata on table chunks; fixed `withPunctuationMarks` to keep the default break characters | Avoid splitting tables and avoid repeating column names on every row |
 | 2026-12-18 | Added step 3.2d-2: tables extracted with tabula-java (merged across pages, with main heading and table heading or description) and stored as separate chunks; text chunks exclude table text. Added experiment classes and Python script in `scripts/` | `TokenTextSplitter` was splitting tables in the middle and losing their headings |
