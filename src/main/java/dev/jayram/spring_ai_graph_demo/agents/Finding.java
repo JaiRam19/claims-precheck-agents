@@ -13,4 +13,8 @@ public record Finding(
         int riskPoints,
         List<String> reasons
 ) {
+
+    public Finding {
+        reasons = (reasons == null) ? List.of() : List.copyOf(reasons);
+    }
 }

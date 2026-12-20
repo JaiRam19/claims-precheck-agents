@@ -222,13 +222,15 @@ Java 25, Spring Boot 4.2.0, Spring AI 2.1.0, `spring-ai-agent` 0.8.0 (experiment
 
 ## Current Status (Journey So Far)
 
-*Last updated: 2026-12-18*
+*Last updated: 2026-12-20*
 
 **Done**
 - Phase 1 (foundation) and Phase 2 (domain and data) are built. Phase 2 verification is yours (step 2.5).
-- Phase 3, step 3.1: 7 policy PDFs (670 pages, rebuilt dense) added in `src/main/resources/policies/`.
+- Phase 3 (RAG knowledge base): 7 policy PDFs ingested (1,797 chunks, one embedding per table), retrieval tested on 10 questions.
+- Phase 4 (agents): all six agents built by you with unit tests, in `agents/`: Intake Validator, Eligibility, Coding (LLM), Policy (RAG + LLM), Fraud, Decision (rules in code, LLM only writes the summary). Chat model: `gpt-5.4-mini`.
+- Code is on GitHub.
 
-**You are here:** Phase 3, step 3.2 (ingestion), which you are building yourself.
+**You are here:** Phase 5, the graph workflow. The straight path (Intake, parallel checks, Fraud, Decision) runs end to end; the conditional edges (5.4) are done; next is human review (5.5).
 
 **Still open from earlier (not changed, your call)**
 - `native-maven-plugin` and `spring-ai-vector-store-advisor` in the pom (see step 1.1).
@@ -406,15 +408,15 @@ Note: file 03 has 143 near-identical per-code entries, so its repeated sentences
 - [x] **4.3** Coding Agent (first LLM agent): `ChatClient` with a system prompt, CPT and ICD-10 descriptions from the DB, structured answer (`CodingResult`), WARN with 30 risk points on a mismatch, WARN if the LLM call fails. Model `gpt-5.4-mini` (`gpt-5-mini` was shut down). Live test: `CodingAgentLiveTest`.
 - [x] **4.4** Policy Agent (RAG): per claim line, searches the policy documents (`PolicySearchService`, 6 chunks), the LLM answers excluded / prior authorization required with `[file, page]` sources. Excluded gives FAIL, prior authorization gives WARN (30 points), a failed review gives WARN. Live test: `PolicyAgentLiveTest`.
 - [x] **4.5** Fraud Agent (plain code, no LLM): duplicate (same member, provider, date) gives FAIL; billed above 200% of standard 20 points; provider denial rate above 25% 20 or above 40% 35; provider average billed above 200% of standard 20. Unit test: `FraudAgentTest`.
-- [ ] **4.6** Decision Agent (returns structured output: decision, risk score, reasons).
-- [x] **4.7** (started: `Finding` record in `agents`) Each agent returns a structured `Finding` object (agent name, status, reasons, risk points).
+- [x] **4.6** Decision Agent: plain code decides (any FAIL rejects; a WARN with 0 points means an unchecked review and goes to manual review; score 60 and above goes to manual review; score 30 to 59 with two or more warnings goes to manual review; otherwise approve), the LLM only writes the summary, with a fallback summary built from the reasons if the call fails. Returns `DecisionResult(decisionType, riskScore, summary)`. Unit test: `DecisionAgentTest` (mocked `ChatClient`). Changed from the original plan, where the LLM decided.
+- [x] **4.7** Each agent returns a structured `Finding` object (agent name, status, reasons, risk points).
 
 ### Phase 5: Graph workflow
 
-- [ ] **5.1** Define the graph state: claim, findings, risk score, decision.
-- [ ] **5.2** Wire nodes and edges as in the diagram above.
-- [ ] **5.3** Run Eligibility, Coding and Policy in **parallel**.
-- [ ] **5.4** Conditional edges: invalid claim goes to REJECT; risk score decides APPROVE, REJECT or REVIEW.
+- [x] **5.1** Graph state: `ClaimState(claim, findings)` with `of(..)` and `withFinding(..)`; `ClaimOutcome(state, decision)` is the graph result.
+- [x] **5.2** Nodes built with `AgentNodes.builder(..)` in `ClaimWorkflow`: intake, eligibility, coding, policy, fraud, decision; `buildGraph()` wires them with `Graph.sequence(..).then(..)`.
+- [x] **5.3** Eligibility, Coding and Policy run in **parallel** with `AgentNodes.parallel(..)`, `SelectionPolicy.all()` and a `merge` combiner. Run with `GraphAgent`; live test `ClaimWorkflowLiveTest` passes.
+- [x] **5.4** Conditional edges with `Graph.builder()`: if any finding is FAIL (after Intake or after the parallel checks), the graph goes straight to Decision (REJECT). Tests: `ClaimWorkflowLiveTest` (good claim, empty member id, unknown member).
 - [ ] **5.5** Human review: pause the graph on MANUAL_REVIEW; resume with `POST /api/claims/{id}/review`.
 
 ### Phase 6: Memory
@@ -481,6 +483,9 @@ Record every change to the plan here (date, what changed, why).
 | 2026-12-19 | 4.2 done: `EligibilityAgent` with unit tests | Second agent, plain DB checks |
 | 2026-12-19 | 4.3 done: `CodingAgent` (LLM) and live test; chat model set to `gpt-5.4-mini` | `gpt-5-mini` returned 404 (shut down) |
 | 2026-12-19 | 4.4 done: `PolicyAgent` (RAG + LLM) and live test | Reasons carry the source file and page |
+| 2026-12-20 | 5.4 done: `buildGraph()` uses `Graph.builder()` with `conditionalEdge` after Intake and after the parallel checks | Any FAIL means REJECT in the Decision rules, so skipping the remaining nodes cannot change the result |
+| 2026-12-20 | 5.1 to 5.3 done: `ClaimState`, `ClaimOutcome`, `ClaimWorkflow` with six nodes and a parallel checks node; straight-path graph runs in `ClaimWorkflowLiveTest` | The library is experimental (`spring-ai-agent`), so edges and nodes are typed; `Finding` now turns a null reasons list into an empty list |
+| 2026-12-20 | 4.6 and 4.7 done: `DecisionAgent` (rules in code, LLM writes the summary) and `DecisionResult`; Phase 4 finished | The LLM does not decide, so decisions are repeatable and testable |
 | 2026-12-20 | 4.5 done: `FraudAgent` with unit tests | Points taken from the risk table in the fraud policy document |
 | 2026-12-19 | Phase 4 started: `Finding` record (agent, status, riskPoints, reasons) and the Intake Validator with all rules and unit tests | First agent, no LLM needed |
 | 2026-12-19 | 3.2d-2 decisions: one embedding per whole table (largest tables are about 4,000 tokens, below the 8,191 limit), pipe-table format with the header once, `cpt` / `icd10` metadata on table chunks; fixed `withPunctuationMarks` to keep the default break characters | Avoid splitting tables and avoid repeating column names on every row |
